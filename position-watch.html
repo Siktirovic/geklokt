@@ -1,0 +1,1278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Position Watch</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel-2: #1c232d; --line: #2a323d;
+    --text: #e7eaf0; --muted: #8f99a8; --faint: #5d6672;
+    --ok: #3fb67a; --warn: #e3a33b; --bad: #ef5d5d; --accent: #5b9cff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  h2 { font-size: 16px; margin: 0; }
+  .small { font-size: 13px; }
+  .muted { color: var(--muted); }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel-2);
+    border-radius: 10px; padding: 9px 14px; }
+  button:hover:not(:disabled) { border-color: #43505f; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #061020; font-weight: 650; }
+  select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; max-width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > button { flex: 1; }
+
+  /* ---------- header ---------- */
+  .top { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 9px; }
+  .logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, #5b9cff, #3fb67a); display: inline-block; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
+  .s-ok .dot { background: var(--ok); }
+  .s-warn .dot { background: var(--warn); }
+  .s-bad .dot { background: var(--bad); }
+  .top .spacer { flex: 1; }
+
+  /* ---------- setup layout ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 16px 20px 40px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .stage, .log, .tips { grid-column: 1; }
+  .side { grid-column: 2; grid-row: 1 / span 3; align-self: start; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 40px; }
+    .side { grid-column: 1; grid-row: auto; position: static; }
+  }
+  .video-wrap { position: relative; background: #000; border-radius: 10px; overflow: hidden; min-height: 240px; display: flex; align-items: center; justify-content: center; }
+  .video-wrap video { display: block; width: 100%; height: auto; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  .placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; }
+  .placeholder p { margin: 0; max-width: 460px; }
+  .stage-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+
+  .straight { width: 100%; padding: 18px 14px; font-size: 26px; font-weight: 800; letter-spacing: .06em; border-radius: 14px;
+    background: #1f3b2c; border: 2px solid var(--ok); color: #d9ffe9; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .straight small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: #a8d8bd; }
+  .big { padding: 14px; font-size: 17px; }
+  .msg { min-height: 1.2em; }
+  .meter-label { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .meter { position: relative; height: 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
+  .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--ok); transition: width .3s; }
+  .meter-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .8; }
+  .warnbox { background: #3a2a0c; border: 1px solid #6b4c12; color: #ffd48a; border-radius: 10px; padding: 9px 11px; }
+  .settings summary { cursor: pointer; font-weight: 600; }
+  .settings label { display: block; margin-top: 12px; font-size: 14px; }
+  .settings label > select, .settings label > input[type=range] { display: block; margin-top: 5px; }
+  .inline { display: flex !important; align-items: center; gap: 8px; }
+
+  /* ---------- log ---------- */
+  .log-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .log-head .row > button { flex: none; padding: 6px 11px; font-size: 13px; }
+  .summary { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .log-list { list-style: none; margin: 0; padding: 0; }
+  .ev { display: flex; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--line); align-items: flex-start; }
+  .ev img { width: 120px; border-radius: 6px; flex: none; background: #000; }
+  .ev .t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .ev .title { font-weight: 650; }
+  .ev.off .title { color: #ffb4a8; }
+  .ev.camera .title { color: #ffb4a8; }
+  .ev.missed { background: linear-gradient(90deg, rgba(227,163,59,.12), transparent 70%); }
+  .ev.info { padding: 6px 4px; font-size: 13px; color: var(--muted); gap: 10px; }
+  .ev.info.warn { color: #ffd48a; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
+  .tag.missed { background: #5a3d0b; color: #ffd48a; }
+  .tag.live { background: #5b1d1d; color: #ffc1c1; }
+  .tag.seen { background: #1d3a2a; color: #a9e9c4; }
+  .tips ol { margin: 8px 0 0; padding-left: 20px; }
+  .tips li { margin: 6px 0; }
+  .empty { color: var(--muted); padding: 10px 4px; border-top: 1px solid var(--line); }
+
+  /* ---------- night mode ---------- */
+  body.is-night { overflow: hidden; }
+  body.is-night .layout, body.is-night .top { display: none; } /* nothing drawn behind the black screen */
+  .night { position: fixed; inset: 0; z-index: 30; background: #000; color: #59626e; cursor: none;
+    display: flex; align-items: center; justify-content: center; user-select: none; }
+  .night.controls-on { cursor: default; }
+  .n-wrap { text-align: center; transition: transform 2s; }
+  .n-clock { font-size: 64px; font-weight: 200; color: #3c434c; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .n-status { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; margin-top: 6px; }
+  .n-status .dot { width: 10px; height: 10px; }
+  .night .s-ok .dot { background: #1f6a43; }
+  .night .s-warn .dot { background: #8a6420; }
+  .night .s-bad .dot { background: #8a2f2f; }
+  .n-meta { margin-top: 8px; font-size: 15px; color: #444c56; }
+  .n-missed { margin-top: 16px; background: #2a1d05; border: 1px solid #5a3d0b; color: #c99a4a; font-size: 16px; padding: 10px 16px; }
+  .n-warn { margin-top: 12px; color: #8a6a35; font-size: 14px; max-width: 520px; }
+  .n-preview { display: block; margin: 22px auto 0; width: 200px; border-radius: 8px; opacity: .3; }
+  .n-controls { position: absolute; bottom: 28px; left: 0; right: 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 16px; }
+  .n-controls button { background: #111; border-color: #2a2f36; color: #9aa3ae; }
+  .n-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; color: #2c3238; }
+
+  /* ---------- alarm ---------- */
+  .alarm { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 24px 16px; text-align: center; color: #2b1a00; background: #fff4d6; animation: pulse 1.8s ease-in-out infinite; overflow: auto; }
+  @keyframes pulse { 0%, 100% { background: #fff8e4; } 50% { background: #ffc54a; } }
+  .alarm.silenced { animation: none; background: #2a2109; color: #ffe2a0; }
+  .alarm.camera { animation: pulseRed 1.8s ease-in-out infinite; }
+  @keyframes pulseRed { 0%, 100% { background: #fff1f1; } 50% { background: #ff9c9c; } }
+  .alarm.camera.silenced { animation: none; background: #2a1010; color: #ffc9c9; }
+  .a-title { font-size: clamp(34px, 6vw, 64px); font-weight: 800; line-height: 1.05; }
+  .a-sub { font-size: clamp(18px, 2.6vw, 26px); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .a-views { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .a-views figure { margin: 0; }
+  .a-views img, .a-views video { width: min(38vw, 380px); min-width: 220px; border-radius: 10px; background: #000; display: block; }
+  .a-views figcaption { font-size: 14px; margin-top: 4px; font-weight: 600; opacity: .8; }
+  .a-buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .a-buttons button { font-size: 18px; padding: 14px 22px; border-radius: 12px; font-weight: 650; }
+  .a-silence { background: #2b1a00; color: #fff4d6; border-color: #2b1a00; }
+  .a-other { background: rgba(255,255,255,.6); color: #2b1a00; border-color: rgba(43,26,0,.35); }
+  .alarm.silenced .a-other { background: transparent; color: #ffe2a0; border-color: #6b5520; }
+  kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-left: 6px; opacity: .7; }
+  .a-note { font-size: 15px; max-width: 640px; opacity: .85; }
+
+  .cap-video { position: fixed; right: 0; bottom: 0; width: 4px; height: 3px; opacity: .01; pointer-events: none; z-index: 100; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="logo"></span>Position Watch</div>
+  <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Camera off</span></div>
+  <div class="spacer"></div>
+  <div class="small muted" id="wakeText"></div>
+</header>
+
+<main class="layout" id="setup">
+  <section class="card stage">
+    <div class="video-wrap">
+      <video id="video" muted playsinline autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div class="placeholder" id="placeholder">
+        <p style="font-size:18px;font-weight:600">Camera is off</p>
+        <p class="muted small">Nothing is recorded or uploaded. The app only compares small pictures on this Mac.</p>
+        <button class="primary big" id="btnCamera">Start camera</button>
+        <p class="small" id="camError" style="color:#ffb4a8"></p>
+      </div>
+    </div>
+    <div class="stage-foot">
+      <span class="muted small">Drag on the picture to put a box around his <b>head, shoulders and upper body</b>. The app only watches inside the box.</span>
+      <label class="small inline"><input type="checkbox" id="chkHeat"> Show changes in red</label>
+    </div>
+  </section>
+
+  <aside class="card side">
+    <button class="straight" id="btnStraight" disabled>STRAIGHT<small>Press while he lies straight on his back</small></button>
+    <div class="small muted msg" id="calibMsg">Start the camera, mark the area, then press STRAIGHT.</div>
+    <button id="btnRestore" hidden></button>
+
+    <div>
+      <div class="meter-label small"><span>Difference from straight</span><b id="pctText">–</b></div>
+      <div class="meter"><div class="meter-fill" id="meterFill"></div><div class="meter-mark" id="meterMark"></div></div>
+      <div class="small muted" id="meterHint" style="margin-top:6px"></div>
+    </div>
+
+    <div class="warnbox small" id="darkWarn" hidden>It's very dark. The camera may not see him well. A small lamp or the bed's night light helps a lot.</div>
+
+    <button class="primary big" id="btnNight" disabled>Start night mode</button>
+    <div class="row">
+      <button id="btnPause" disabled>Pause 10 min</button>
+      <button id="btnTest">Test alarm</button>
+    </div>
+
+    <details class="settings">
+      <summary>Settings</summary>
+      <label>Camera
+        <select id="selCamera"><option value="">Default camera</option></select>
+      </label>
+      <label>Sensitivity: alarm when <b id="thrVal"></b> of the box changes
+        <input type="range" id="rngThr" min="4" max="50" step="1">
+        <span class="small muted">Lower = more sensitive. Higher = fewer false alarms.</span>
+      </label>
+      <label>Alarm after the change lasts
+        <select id="selDelay">
+          <option value="5">5 seconds</option><option value="10">10 seconds</option><option value="20">20 seconds</option>
+          <option value="30">30 seconds</option><option value="60">1 minute</option>
+        </select>
+      </label>
+      <label>After silencing, if he is still not straight, alarm again after
+        <select id="selRemind">
+          <option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option>
+          <option value="600">10 minutes</option><option value="0">Never</option>
+        </select>
+      </label>
+      <label>Alarm volume
+        <input type="range" id="rngVol" min="0.05" max="1" step="0.05">
+      </label>
+      <div class="row" style="margin-top:8px"><button id="btnSound">Play test sound</button></div>
+      <label class="inline"><input type="checkbox" id="chkEscalate"> Start soft, get louder if not silenced</label>
+      <label>Check the picture every
+        <select id="selInterval">
+          <option value="1000">1 second</option><option value="2000">2 seconds (uses even less power)</option>
+        </select>
+      </label>
+    </details>
+  </aside>
+
+  <section class="card log">
+    <div class="log-head">
+      <h2>Night log</h2>
+      <div class="row">
+        <button id="btnSeen">Mark all seen</button>
+        <button id="btnExport">Save as file</button>
+        <button id="btnClear">Clear log</button>
+      </div>
+    </div>
+    <div class="summary small" id="summary"></div>
+    <ul class="log-list" id="logList"></ul>
+  </section>
+
+  <section class="card tips">
+    <h2>Set-up checklist</h2>
+    <ol class="small">
+      <li><b>Plug the MacBook into power.</b> Put it on a table or cabinet, not on the bed or a blanket, so the air vents stay free.</li>
+      <li><b>Aim the camera</b> so it sees him from the foot or the side of the bed, with his shoulders and upper body in view. A higher spot looking down works best.</li>
+      <li><b>Leave a little light on</b>, like a dim lamp or the bed's night light. In total darkness the camera can't see.</li>
+      <li><b>Draw the box</b> around his head, shoulders and upper body. Keep the box away from the door and walkway so passing nurses don't set it off.</li>
+      <li>When he is lying straight, <b>press STRAIGHT</b>. The camera then needs 3 seconds without movement.</li>
+      <li><b>Press "Test alarm"</b> to check the volume. Turn the Mac's volume up, make sure it isn't muted, and disconnect AirPods or headphones, or the sound will go to them.</li>
+      <li><b>Start night mode.</b> Keep this window in front. Don't minimise it, switch to another full-screen app, or close the lid.</li>
+      <li>When nurses come in, press <b>Pause 10 min</b>. If they moved him, press <b>STRAIGHT</b> again once he is lying straight.</li>
+    </ol>
+    <p class="small muted">Power use: the app looks at one small picture (320 px wide) every second. It doesn't record video, sends nothing over the internet, and keeps the screen black until something happens. The processor is almost idle, so the Mac stays cool. Night mode moves the dim text a little every minute so no part of the screen shows the same thing all night.</p>
+  </section>
+</main>
+
+<!-- Night mode -->
+<div id="night" class="night" hidden>
+  <div class="n-wrap" id="nWrap">
+    <div class="n-clock" id="nClock"></div>
+    <div><span class="n-status" id="nStatusWrap"><span class="dot"></span><span id="nStatus"></span></span></div>
+    <div class="n-meta" id="nMeta"></div>
+    <button class="n-missed" id="nMissed" hidden></button>
+    <div class="n-warn" id="nWarn" hidden></div>
+    <video id="nPreview" class="n-preview" muted playsinline autoplay></video>
+  </div>
+  <div class="n-controls" id="nControls" hidden>
+    <button id="nStraight">Set straight now</button>
+    <button id="nPause">Pause 10 min</button>
+    <button id="nPreviewToggle">Hide picture</button>
+    <button id="nExit">Exit night mode</button>
+  </div>
+  <div class="n-hint">Tap anywhere for controls</div>
+</div>
+
+<!-- Alarm -->
+<div id="alarm" class="alarm" hidden role="alertdialog" aria-live="assertive">
+  <div class="a-title" id="aTitle">Position changed</div>
+  <div class="a-sub" id="aSub"></div>
+  <div class="a-views" id="aViews">
+    <figure id="aRefFig"><img id="aRef" alt="Saved straight position"><figcaption>Straight (saved)</figcaption></figure>
+    <figure><video id="aPreview" muted playsinline autoplay></video><figcaption>Now</figcaption></figure>
+  </div>
+  <div class="a-buttons">
+    <button class="a-silence" id="aSilence">Silence, I'm on it<kbd>space</kbd></button>
+    <button class="a-other" id="aStraight">He's fine like this: save as straight</button>
+    <button class="a-other" id="aRestart" hidden>Restart camera</button>
+    <button class="a-other" id="aHide" hidden>Hide</button>
+  </div>
+  <div class="a-note" id="aNote"></div>
+</div>
+
+<!-- Hidden-ish video used only for analysis (kept on screen at 4x3 px so the browser never pauses it) -->
+<video id="capVideo" class="cap-video" muted playsinline autoplay></video>
+
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------
+  // Helpers
+  // ------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const pad = (n) => String(n).padStart(2, '0');
+  const hm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const hms = (t) => hm(t) + ':' + pad(new Date(t).getSeconds());
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function clock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`;
+  }
+  function dur(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + ' s';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + ' min ' + (s % 60) + ' s';
+    return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+  function dayLabel(t) {
+    const d = new Date(t), now = new Date();
+    if (d.toDateString() === now.toDateString()) return '';
+    return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ';
+  }
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('pw.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('pw.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+
+  // ------------------------------------------------------------------
+  // Settings
+  // ------------------------------------------------------------------
+  const DEFAULTS = {
+    threshold: 10,      // % of the box that must differ from "straight"
+    alarmDelay: 10,     // seconds the difference must last before the alarm
+    backDelay: 5,       // seconds below the threshold to count as "back in position"
+    remindAfter: 120,   // seconds after silencing before alarming again (0 = never)
+    volume: 0.6,
+    escalate: true,
+    interval: 1000,     // ms between checks
+    roi: { x: 0.2, y: 0.12, w: 0.6, h: 0.76 },
+    deviceId: '',
+    showHeat: true,
+    showPreview: true,
+  };
+  let settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
+  if (!settings.roi || typeof settings.roi.x !== 'number') settings.roi = Object.assign({}, DEFAULTS.roi);
+  const saveSettings = () => store.set('settings', settings);
+
+  // ------------------------------------------------------------------
+  // Elements
+  // ------------------------------------------------------------------
+  const capVideo = $('capVideo'), video = $('video'), overlay = $('overlay');
+  const nightEl = $('night'), alarmEl = $('alarm');
+  const nPreview = $('nPreview'), aPreview = $('aPreview');
+
+  // ------------------------------------------------------------------
+  // State
+  // ------------------------------------------------------------------
+  let stream = null, track = null;
+  const capCanvas = document.createElement('canvas');
+  let capCtx = null, vidW = 0, vidH = 0, capW = 0, capH = 0, gw = 0, gh = 0;
+  let grid = null, smooth = null, changed = null, strongMap = null, ratios = null;
+  let ref = null;                 // { w, h, mean, noise, t, snap }
+  let calibrating = false;
+  let lastPct = 0, lastBrightness = -1;
+  let state = 'idle';             // idle | ok | pending | alarm
+  let overSince = 0, underSince = 0;
+  let activeEvent = null, cameraProblem = null;
+  let silencedAt = 0, alarmHidden = false;
+  let pausedUntil = 0;
+  let tickTimer = null, soundTimer = null, restartTimer = null, testTimer = null;
+  let prevGrid = null, frozenSince = 0, changingStreak = 0;
+  let nightMode = false, nightControlsTimer = null, driftTimer = null;
+  let wakeLock = null, wakeSupported = 'wakeLock' in navigator;
+  let testAlarm = false;
+  let alarmSoundStart = 0;
+  let lastEventsSave = 0;
+  let dragStart = null, dragRoi = null;
+
+  let events = store.get('events', []);
+  if (!Array.isArray(events)) events = [];
+  // Events left open by a closed/reloaded page
+  for (const e of events) {
+    if (e.type !== 'info' && !e.end) { e.end = e.last || e.t; e.note = (e.note ? e.note + ' ' : '') + '(The page was closed or reloaded, so the end time is approximate.)'; if (!e.ack) e.missed = true; }
+  }
+
+  // ------------------------------------------------------------------
+  // Camera
+  // ------------------------------------------------------------------
+  async function startCamera(isRestart) {
+    $('camError').textContent = '';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('camError').innerHTML = 'This browser blocks the camera for files opened from your Mac.<br><b>Please open this file in Google Chrome.</b> (Right-click the file → Open With → Google Chrome)';
+      return false;
+    }
+    if (!isRestart) ensureAudio();
+    stopCamera();
+    const v = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 10, max: 15 } };
+    if (settings.deviceId) v.deviceId = { exact: settings.deviceId };
+    let s;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+    } catch (e) {
+      if (settings.deviceId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+        settings.deviceId = ''; saveSettings();
+        return startCamera(isRestart);
+      }
+      const why = e.name === 'NotAllowedError'
+        ? 'Camera permission was refused. Click the camera icon in the address bar and allow the camera, then try again. On a Mac you may also need System Settings → Privacy & Security → Camera → turn on Google Chrome.'
+        : e.name === 'NotReadableError'
+          ? 'The camera is in use by another app (FaceTime, Zoom, Photo Booth…). Close it and try again.'
+          : 'Could not start the camera (' + e.name + ').';
+      if (!isRestart) $('camError').textContent = why;
+      updateUI();
+      return false;
+    }
+    stream = s;
+    track = stream.getVideoTracks()[0];
+    track.addEventListener('ended', () => { if (track && track.readyState === 'ended') raiseCameraProblem('The camera was disconnected or switched off.'); });
+    for (const el of [capVideo, video, nPreview, aPreview]) { el.srcObject = stream; el.play().catch(() => {}); }
+    // wait for the first frame
+    for (let i = 0; i < 50 && !capVideo.videoWidth; i++) await sleep(100);
+    if (!capVideo.videoWidth) { $('camError').textContent = 'The camera started but sends no picture. Try "Start camera" again.'; updateUI(); return false; }
+    setupGrid();
+    frozenSince = 0; changingStreak = 0;
+    $('placeholder').hidden = true;
+    $('btnCamera').textContent = 'Restart camera';
+    listCameras();
+    requestWakeLock();
+    restartLoop();
+    if (!ref) offerRestore();
+    updateUI();
+    return true;
+  }
+
+  function stopCamera() {
+    clearInterval(tickTimer); tickTimer = null;
+    if (stream) for (const t of stream.getTracks()) t.stop();
+    stream = null; track = null;
+  }
+
+  async function listCameras() {
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      const sel = $('selCamera');
+      const current = track && track.getSettings ? track.getSettings().deviceId : '';
+      sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
+      if (current) sel.value = current;
+    } catch (e) { /* ignore */ }
+  }
+
+  function setupGrid() {
+    vidW = capVideo.videoWidth; vidH = capVideo.videoHeight;
+    capW = 320;
+    capH = Math.max(4, Math.round((320 * vidH) / vidW / 4) * 4);
+    gw = capW / 4; gh = capH / 4;
+    capCanvas.width = capW; capCanvas.height = capH;
+    capCtx = capCanvas.getContext('2d', { willReadFrequently: true });
+    const n = gw * gh;
+    grid = new Float32Array(n); prevGrid = new Float32Array(n); changed = new Uint8Array(n); strongMap = new Uint8Array(n); ratios = new Float32Array(n);
+    smooth = null;
+    if (ref && (ref.w !== gw || ref.h !== gh)) {
+      clearRef();
+      $('calibMsg').textContent = 'The camera picture changed. Press STRAIGHT again.';
+      logInfo('Camera picture changed, so the straight position must be saved again', 'warn');
+    }
+  }
+
+  // Average the picture into a coarse grid of brightness values (4x4 pixel blocks).
+  function readGrid() {
+    if (!capCtx || capVideo.readyState < 2) return null;
+    capCtx.drawImage(capVideo, 0, 0, capW, capH);
+    const d = capCtx.getImageData(0, 0, capW, capH).data;
+    grid.fill(0);
+    for (let y = 0; y < capH; y++) {
+      const row = (y >> 2) * gw;
+      let p = y * capW * 4;
+      for (let x = 0; x < capW; x++, p += 4) grid[row + (x >> 2)] += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+    }
+    for (let i = 0; i < grid.length; i++) grid[i] /= 16;
+    return grid;
+  }
+
+  function roiCells() {
+    const r = settings.roi;
+    const x0 = clamp(Math.floor(r.x * gw), 0, gw - 1), x1 = clamp(Math.ceil((r.x + r.w) * gw) - 1, x0, gw - 1);
+    const y0 = clamp(Math.floor(r.y * gh), 0, gh - 1), y1 = clamp(Math.ceil((r.y + r.h) * gh) - 1, y0, gh - 1);
+    return { x0, x1, y0, y1 };
+  }
+  function roiMean(a) {
+    const { x0, x1, y0, y1 } = roiCells(); let s = 0, n = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { s += a[y * gw + x]; n++; }
+    return n ? s / n : 0;
+  }
+
+  // Camera auto-exposure changes overall brightness; estimate that factor robustly (median ratio).
+  function estimateGain(cur) {
+    const m = ref.mean, n = gw * gh; let k = 0;
+    for (let i = 0; i < n; i++) if (m[i] > 12 && cur[i] > 3) ratios[k++] = cur[i] / m[i];
+    if (k < n * 0.15) return 1;
+    const a = ratios.subarray(0, k); a.sort();
+    return clamp(a[k >> 1], 0.25, 4);
+  }
+
+  // Returns the % of the box that differs clearly from the saved straight picture.
+  function compare(cur) {
+    const n = gw * gh, g = estimateGain(cur);
+    if (!smooth || smooth.length !== n) { smooth = new Float32Array(n); for (let i = 0; i < n; i++) smooth[i] = cur[i] / g; }
+    else for (let i = 0; i < n; i++) smooth[i] += 0.5 * (cur[i] / g - smooth[i]);
+    const { x0, x1, y0, y1 } = roiCells();
+    const m = ref.mean, ns = ref.noise;
+    changed.fill(0); strongMap.fill(0);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * gw + x;
+      const thr = 3 * Math.max(ns[i], 0.8) + 2 + 0.03 * m[i];
+      if (Math.abs(smooth[i] - m[i]) > thr) changed[i] = 1;
+    }
+    // Only count changed cells that have changed neighbours (ignores speckle noise).
+    let strong = 0, total = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      total++;
+      const i = y * gw + x;
+      if (!changed[i]) continue;
+      let nb = 0;
+      if (x > x0 && changed[i - 1]) nb++;
+      if (x < x1 && changed[i + 1]) nb++;
+      if (y > y0 && changed[i - gw]) nb++;
+      if (y < y1 && changed[i + gw]) nb++;
+      if (nb >= 2) { strong++; strongMap[i] = 1; }
+    }
+    return total ? (100 * strong) / total : 0;
+  }
+
+  // ------------------------------------------------------------------
+  // Calibration ("STRAIGHT")
+  // ------------------------------------------------------------------
+  async function calibrate(reason) {
+    if (!stream || calibrating || cameraProblem || !capCtx) return;
+    ensureAudio();
+    calibrating = true;
+    updateUI();
+    const N = 8, n = gw * gh, frames = [];
+    for (let i = 0; i < N; i++) {
+      const gr = readGrid();
+      if (gr) frames.push(Float32Array.from(gr));
+      $('calibMsg').textContent = `Saving straight position, hold still… ${Math.round(((i + 1) / N) * 100)}%`;
+      if (i < N - 1) await sleep(350);
+      if (!stream || gw * gh !== n) { calibrating = false; $('calibMsg').textContent = 'Camera changed while saving. Press STRAIGHT again.'; updateUI(); return; }
+    }
+    if (frames.length < 3) { calibrating = false; $('calibMsg').textContent = 'Could not read the camera. Try again.'; updateUI(); return; }
+    const F = frames.length, mean = new Float32Array(n), sd = new Float32Array(n);
+    for (const f of frames) for (let i = 0; i < n; i++) mean[i] += f[i];
+    for (let i = 0; i < n; i++) mean[i] /= F;
+    for (const f of frames) for (let i = 0; i < n; i++) { const d = f[i] - mean[i]; sd[i] += d * d; }
+    for (let i = 0; i < n; i++) sd[i] = Math.sqrt(sd[i] / (F - 1));
+    // smooth the noise estimate over 3x3 neighbours
+    const noise = new Float32Array(n);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let s = 0, c = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < gh && xx >= 0 && xx < gw) { s += sd[yy * gw + xx]; c++; }
+      }
+      noise[y * gw + x] = s / c;
+    }
+    const now = Date.now();
+    if (activeEvent) endEvent(now, 'You saved a new straight position.', true);
+    ref = { w: gw, h: gh, mean, noise, t: now, snap: snapshot() };
+    smooth = Float32Array.from(mean);
+    state = 'ok'; overSince = 0; underSince = 0; silencedAt = 0; lastPct = 0;
+    pausedUntil = 0;
+    calibrating = false;
+    saveRef();
+    $('btnRestore').hidden = true;
+    logInfo(reason || 'Saved the straight position');
+    const dark = roiMean(mean) < 14;
+    $('calibMsg').innerHTML = dark
+      ? '<span style="color:#ffd48a">Saved, but the picture is very dark. Add a little light if you can, then press STRAIGHT again.</span>'
+      : 'Saved. Watching now. Press <b>Start night mode</b> when you go to sleep.';
+    hideAlarmIfIdle();
+    renderLog();
+    updateUI();
+  }
+
+  function clearRef() { ref = null; state = 'idle'; overSince = underSince = 0; smooth = null; }
+
+  function saveRef() {
+    if (!ref) return;
+    const r1 = (a) => Array.from(a, (v) => Math.round(v * 10) / 10);
+    store.set('ref', { w: ref.w, h: ref.h, t: ref.t, mean: r1(ref.mean), noise: r1(ref.noise), snap: ref.snap, roi: settings.roi, deviceId: track && track.getSettings ? track.getSettings().deviceId : '' });
+  }
+
+  function offerRestore() {
+    const s = store.get('ref', null);
+    const b = $('btnRestore');
+    if (!s || s.w !== gw || s.h !== gh || !Array.isArray(s.mean) || Date.now() - s.t > 48 * 3600e3) { b.hidden = true; return; }
+    b.hidden = false;
+    b.textContent = `Use the straight position saved at ${dayLabel(s.t)}${hm(s.t)}`;
+    b.onclick = () => {
+      ensureAudio();
+      ref = { w: s.w, h: s.h, t: s.t, mean: Float32Array.from(s.mean), noise: Float32Array.from(s.noise), snap: s.snap };
+      if (s.roi) { settings.roi = s.roi; saveSettings(); }
+      smooth = Float32Array.from(ref.mean);
+      state = 'ok'; overSince = underSince = 0;
+      b.hidden = true;
+      $('calibMsg').textContent = 'Using the saved straight position. Only do this if the camera hasn\'t moved.';
+      logInfo(`Restored the straight position saved at ${hm(s.t)}`);
+      renderLog(); updateUI();
+    };
+  }
+
+  function snapshot() {
+    try {
+      const w = 240, h = Math.round((240 * capVideo.videoHeight) / capVideo.videoWidth) || 180;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d');
+      x.drawImage(capVideo, 0, 0, w, h);
+      const r = settings.roi;
+      x.strokeStyle = 'rgba(255,205,80,.9)'; x.lineWidth = 2; x.setLineDash([6, 4]);
+      x.strokeRect(r.x * w, r.y * h, r.w * w, r.h * h);
+      return c.toDataURL('image/jpeg', 0.65);
+    } catch (e) { return ''; }
+  }
+
+  // ------------------------------------------------------------------
+  // Main loop (once per second)
+  // ------------------------------------------------------------------
+  function restartLoop() {
+    clearInterval(tickTimer);
+    tickTimer = setInterval(tick, settings.interval);
+  }
+
+  function tick() {
+    if (!stream) return;
+    const now = Date.now();
+
+    if (calibrating) { updateUI(now); return; }
+    if (capVideo.videoWidth && (capVideo.videoWidth !== vidW || capVideo.videoHeight !== vidH)) setupGrid();
+    const cur = readGrid();
+
+    // Camera health. A real camera picture always has a little noise, so a picture that stays
+    // exactly identical (or no picture at all) means the camera froze, stopped or went black.
+    let same = !cur;
+    if (cur) {
+      let diff = 0;
+      for (let i = 0; i < cur.length; i++) diff += Math.abs(cur[i] - prevGrid[i]);
+      prevGrid.set(cur);
+      same = diff === 0;
+    }
+    if (same) { if (!frozenSince) frozenSince = now; changingStreak = 0; }
+    else { frozenSince = 0; changingStreak++; }
+    const ended = !track || track.readyState === 'ended';
+    if (!cameraProblem && (ended || (frozenSince && now - frozenSince > 10000))) {
+      raiseCameraProblem(ended ? 'The camera switched off.'
+        : document.hidden ? 'The camera picture stopped. Position Watch was hidden or minimised, so it could not see the camera.'
+        : 'The camera picture froze or went completely black.');
+    } else if (cameraProblem && !ended && changingStreak >= 3) {
+      resolveCameraProblem();
+    }
+    if (cameraProblem || !cur) { updateUI(now); return; }
+    lastBrightness = roiMean(cur);
+
+    if (ref) {
+      lastPct = compare(cur);
+      if (pausedUntil) {
+        if (now >= pausedUntil) {
+          pausedUntil = 0; state = 'ok'; overSince = 0;
+          logInfo('Pause ended, watching again. If he was moved, press STRAIGHT.');
+          renderLog();
+        }
+      } else {
+        evaluate(now);
+      }
+      if (activeEvent) {
+        activeEvent.last = now;
+        if (now - lastEventsSave > 30000) saveEvents();
+      }
+    }
+    updateUI(now);
+  }
+
+  function evaluate(now) {
+    const thr = settings.threshold, pct = lastPct;
+    if (state === 'ok' || state === 'idle') {
+      state = 'ok';
+      if (pct >= thr) { state = 'pending'; overSince = now; }
+    } else if (state === 'pending') {
+      if (pct < thr * 0.8) state = 'ok';
+      else if (now - overSince >= settings.alarmDelay * 1000) startEvent(overSince, pct);
+    } else if (state === 'alarm' && activeEvent) {
+      activeEvent.peak = Math.max(activeEvent.peak || 0, pct);
+      if (pct < thr * 0.6) {
+        if (!underSince) underSince = now;
+        if (now - underSince >= settings.backDelay * 1000) { endEvent(underSince, 'Back in the straight position.'); return; }
+      } else underSince = 0;
+      if (silencedAt && settings.remindAfter > 0 && now - silencedAt >= settings.remindAfter * 1000) {
+        silencedAt = 0; alarmHidden = false;
+        activeEvent.reminders = (activeEvent.reminders || 0) + 1;
+        showAlarm(); startAlarmSound();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Events
+  // ------------------------------------------------------------------
+  function startEvent(start, pct) {
+    activeEvent = { id: uid(), type: 'off', t: start, end: null, peak: pct, ack: null, snap: snapshot(), seen: false, last: Date.now() };
+    events.push(activeEvent);
+    state = 'alarm'; underSince = 0; silencedAt = 0; alarmHidden = false;
+    saveEvents(); renderLog();
+    showAlarm(); startAlarmSound();
+  }
+
+  function endEvent(end, note, acked) {
+    const e = activeEvent;
+    if (!e) return;
+    e.end = end; e.note = note;
+    if (acked && !e.ack) e.ack = Date.now();
+    if (e.ack) e.seen = true; else e.missed = true;
+    activeEvent = null; state = 'ok'; underSince = 0; overSince = 0; silencedAt = 0;
+    saveEvents(); renderLog();
+    if (!testAlarm && !(cameraProblem && !cameraProblem.ack)) stopAlarmSound();
+    hideAlarmIfIdle();
+  }
+
+  function silence() {
+    const now = Date.now();
+    if (testAlarm) { stopTest(); return; }
+    if (cameraProblem) { if (!cameraProblem.ack) cameraProblem.ack = now; cameraProblem.seen = true; stopAlarmSound(); saveEvents(); renderAlarm(now); renderLog(); return; }
+    if (activeEvent) {
+      if (!activeEvent.ack) activeEvent.ack = now;
+      activeEvent.seen = true; silencedAt = now;
+      stopAlarmSound(); saveEvents(); renderAlarm(now); renderLog();
+    }
+  }
+
+  function logInfo(text, level) {
+    events.push({ id: uid(), type: 'info', t: Date.now(), note: text, level: level || '' });
+    saveEvents();
+  }
+
+  function saveEvents() {
+    lastEventsSave = Date.now();
+    if (events.length > 800) events = events.slice(-800);
+    let withSnap = 0;
+    for (let i = events.length - 1; i >= 0; i--) if (events[i].snap && ++withSnap > 80) events[i].snap = '';
+    if (!store.set('events', events)) store.set('events', events.map((e) => Object.assign({}, e, { snap: '' })));
+  }
+
+  // ------------------------------------------------------------------
+  // Camera problems
+  // ------------------------------------------------------------------
+  function raiseCameraProblem(msg) {
+    if (cameraProblem) return;
+    const now = Date.now();
+    if (activeEvent) endEvent(now, 'Camera stopped. His position after this is unknown.');
+    if (ref) state = 'ok';
+    overSince = underSince = 0;
+    cameraProblem = { id: uid(), type: 'camera', t: now, end: null, note: msg, ack: null, seen: false, last: now };
+    events.push(cameraProblem);
+    saveEvents(); renderLog();
+    alarmHidden = false;
+    showAlarm(); startAlarmSound();
+    scheduleRestart();
+  }
+
+  function scheduleRestart() {
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(async () => {
+      if (!cameraProblem) return;
+      await startCamera(true);
+      // the next ticks decide whether frames are flowing again
+      if (cameraProblem) scheduleRestart();
+    }, 10000);
+  }
+
+  function resolveCameraProblem() {
+    const p = cameraProblem;
+    p.end = Date.now(); p.note += ' The camera came back.';
+    if (!p.ack) p.missed = true;
+    cameraProblem = null;
+    clearTimeout(restartTimer);
+    saveEvents(); renderLog();
+    if (!activeEvent || silencedAt) stopAlarmSound();
+    hideAlarmIfIdle();
+  }
+
+  // ------------------------------------------------------------------
+  // Sound (generated, no files needed)
+  // ------------------------------------------------------------------
+  let audioCtx = null, master = null;
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        audioCtx = new AC();
+        master = audioCtx.createGain(); master.gain.value = 1; master.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // A soft, low two-note chime. "urgent" adds a third note.
+  function chime(level, urgent) {
+    if (!ensureAudio() || level <= 0.001) return;
+    const ctx = audioCtx, t0 = ctx.currentTime + 0.03;
+    const notes = urgent ? [[523.25, 0], [392, 0.34], [293.66, 0.68]] : [[392, 0], [293.66, 0.45]];
+    for (const [f, dt] of notes) {
+      const s = t0 + dt, g = ctx.createGain();
+      g.connect(master);
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.55 * level), s + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 1.4);
+      for (const [mult, amp] of [[1, 1], [2, 0.3], [3, 0.08]]) {
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f * mult; og.gain.value = amp;
+        o.connect(og); og.connect(g);
+        o.start(s); o.stop(s + 1.5);
+      }
+    }
+  }
+
+  function playAlarmPattern() {
+    const secs = (Date.now() - alarmSoundStart) / 1000;
+    let lvl = settings.volume;
+    if (settings.escalate) lvl *= Math.min(1, 0.4 + (secs / 60) * 0.6);
+    chime(lvl, settings.escalate && secs > 60);
+  }
+  function startAlarmSound() {
+    stopAlarmSound();
+    alarmSoundStart = Date.now();
+    playAlarmPattern();
+    soundTimer = setInterval(playAlarmPattern, 3500);
+  }
+  function stopAlarmSound() { clearInterval(soundTimer); soundTimer = null; }
+
+  // ------------------------------------------------------------------
+  // Alarm screen
+  // ------------------------------------------------------------------
+  function showAlarm() {
+    alarmHidden = false;
+    alarmEl.hidden = false;
+    if (aPreview.srcObject !== stream) aPreview.srcObject = stream;
+    aPreview.play().catch(() => {});
+    renderAlarm(Date.now());
+  }
+  function hideAlarmIfIdle() {
+    if (testAlarm) return;
+    if (cameraProblem && !alarmHidden) return;
+    if (activeEvent && !alarmHidden) return;
+    alarmEl.hidden = true;
+  }
+
+  function renderAlarm(now) {
+    if (alarmEl.hidden) return;
+    const set = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
+    const refImg = $('aRef');
+    let silenced = false, isCam = false;
+    $('aRestart').hidden = true;
+    $('aStraight').hidden = false;
+    if (testAlarm) {
+      set('aTitle', 'Test alarm');
+      set('aSub', 'This is what you will see and hear');
+      set('aNote', 'Press Silence (or the space bar) to stop. If you couldn\'t hear it, turn up the Mac\'s volume and check that no headphones are connected.');
+      $('aStraight').hidden = true;
+    } else if (cameraProblem) {
+      isCam = true;
+      silenced = !!cameraProblem.ack;
+      set('aTitle', 'Camera stopped');
+      set('aSub', `Not watching since ${hms(cameraProblem.t)} (${clock(now - cameraProblem.t)})`);
+      set('aNote', cameraProblem.note + ' The app keeps trying to restart it. Check the lid is open and no other app is using the camera.');
+      $('aRestart').hidden = false;
+      $('aStraight').hidden = true;
+    } else if (activeEvent) {
+      silenced = !!silencedAt;
+      set('aTitle', silenced ? 'Not straight (silenced)' : 'Position changed');
+      set('aSub', `Not straight for ${clock(now - activeEvent.t)}, since ${hms(activeEvent.t)}`);
+      const thr = settings.threshold;
+      let note;
+      if (silenced) {
+        note = `This clears by itself when he is back in the saved position (difference now ${Math.round(lastPct)}%, must drop below ${Math.round(thr * 0.6)}%).`;
+        if (settings.remindAfter > 0) note += ` If not, the alarm sounds again in ${clock(settings.remindAfter * 1000 - (now - silencedAt))}.`;
+      } else {
+        note = `${Math.round(lastPct)}% of the box looks different from the saved straight position.`;
+      }
+      set('aNote', note);
+    }
+    if (ref && ref.snap && !isCam) { if (refImg.getAttribute('src') !== ref.snap) refImg.src = ref.snap; $('aRefFig').hidden = false; }
+    else $('aRefFig').hidden = true;
+    alarmEl.classList.toggle('silenced', silenced);
+    alarmEl.classList.toggle('camera', isCam);
+    $('aSilence').hidden = silenced;
+    $('aHide').hidden = !silenced;
+  }
+
+  function startTest() {
+    ensureAudio();
+    testAlarm = true;
+    showAlarm(); startAlarmSound();
+    clearTimeout(testTimer);
+    testTimer = setTimeout(stopTest, 20000);
+  }
+  function stopTest() {
+    testAlarm = false; clearTimeout(testTimer);
+    if (!(activeEvent && !silencedAt) && !(cameraProblem && !cameraProblem.ack)) stopAlarmSound();
+    if (activeEvent || cameraProblem) { alarmHidden = false; showAlarm(); } else alarmEl.hidden = true;
+  }
+
+  // ------------------------------------------------------------------
+  // Pause
+  // ------------------------------------------------------------------
+  function togglePause() {
+    if (!ref) return;
+    const now = Date.now();
+    if (pausedUntil) {
+      pausedUntil = 0; state = 'ok'; overSince = 0;
+      logInfo('Resumed watching');
+    } else {
+      if (activeEvent) endEvent(now, 'You paused watching.', true);
+      pausedUntil = now + 10 * 60e3;
+      state = 'ok'; overSince = 0;
+      logInfo('Paused for 10 minutes');
+    }
+    renderLog(); updateUI(now);
+  }
+
+  // ------------------------------------------------------------------
+  // Night mode
+  // ------------------------------------------------------------------
+  function enterNight() {
+    if (!ref) return;
+    ensureAudio();
+    nightMode = true;
+    nightEl.hidden = false;
+    document.body.classList.add('is-night');
+    if (nPreview.srcObject !== stream) nPreview.srcObject = stream;
+    nPreview.play().catch(() => {});
+    applyPreviewSetting();
+    try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+    showNightControls(false);
+    clearInterval(driftTimer);
+    driftTimer = setInterval(() => {
+      $('nWrap').style.transform = `translate(${Math.round(Math.random() * 80 - 40)}px, ${Math.round(Math.random() * 60 - 30)}px)`;
+    }, 60000);
+    requestWakeLock();
+    updateUI();
+  }
+  function exitNight() {
+    nightMode = false;
+    nightEl.hidden = true;
+    document.body.classList.remove('is-night');
+    clearInterval(driftTimer);
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* ignore */ }
+    renderLog();
+    updateUI();
+  }
+  function showNightControls(on) {
+    $('nControls').hidden = !on;
+    nightEl.classList.toggle('controls-on', on);
+    clearTimeout(nightControlsTimer);
+    if (on) nightControlsTimer = setTimeout(() => showNightControls(false), 15000);
+  }
+  function applyPreviewSetting() {
+    nPreview.hidden = !settings.showPreview;
+    $('nPreviewToggle').textContent = settings.showPreview ? 'Hide picture' : 'Show picture';
+  }
+
+  // ------------------------------------------------------------------
+  // Keep the screen on
+  // ------------------------------------------------------------------
+  async function requestWakeLock() {
+    if (!wakeSupported) { updateWakeUI(); return; }
+    if (wakeLock || document.visibilityState !== 'visible') { updateWakeUI(); return; }
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; updateWakeUI(); });
+    } catch (e) { wakeLock = null; }
+    updateWakeUI();
+  }
+  function updateWakeUI() {
+    const el = $('wakeText');
+    if (!stream) { el.textContent = ''; return; }
+    if (wakeLock) { el.textContent = '✓ Screen will stay on'; el.style.color = ''; }
+    else { el.textContent = '⚠ Screen may turn off by itself. See the README for the backup.'; el.style.color = '#ffd48a'; }
+  }
+
+  // ------------------------------------------------------------------
+  // UI refresh
+  // ------------------------------------------------------------------
+  function statusInfo(now) {
+    if (cameraProblem) return ['s-bad', 'Camera problem: not watching'];
+    if (!stream) return ['', 'Camera off'];
+    if (calibrating) return ['s-warn', 'Saving straight position…'];
+    if (!ref) return ['', 'Not watching yet: press STRAIGHT'];
+    if (pausedUntil) return ['', `Paused until ${hm(pausedUntil)}`];
+    if (state === 'alarm' && activeEvent) return ['s-bad', `Not straight for ${clock(now - activeEvent.t)}`];
+    if (state === 'pending') return ['s-warn', `Change seen. Alarm in ${Math.max(0, Math.ceil(settings.alarmDelay - (now - overSince) / 1000))} s if it stays`];
+    return ['s-ok', 'Watching: straight'];
+  }
+
+  function updateUI(now = Date.now()) {
+    const [cls, text] = statusInfo(now);
+    const pill = $('statusPill');
+    pill.className = 'pill ' + cls;
+    $('statusText').textContent = text;
+    const dark = lastBrightness >= 0 && lastBrightness < 14 && !!stream;
+
+    if (!nightMode) {
+      $('btnStraight').disabled = !stream || calibrating || !!cameraProblem;
+      $('btnNight').disabled = !ref;
+      $('btnPause').disabled = !ref;
+      $('btnPause').textContent = pausedUntil ? 'Resume now' : 'Pause 10 min';
+      const thr = settings.threshold, scale = Math.max(30, thr * 2);
+      $('pctText').textContent = ref && !calibrating ? Math.round(lastPct) + '%' : '–';
+      const fill = $('meterFill');
+      fill.style.width = (ref ? clamp((lastPct / scale) * 100, 0, 100) : 0) + '%';
+      fill.style.background = lastPct >= thr ? 'var(--bad)' : lastPct >= thr * 0.6 ? 'var(--warn)' : 'var(--ok)';
+      $('meterMark').style.left = clamp((thr / scale) * 100, 0, 100) + '%';
+      $('meterHint').textContent = `Alarm when more than ${thr}% of the box is different for ${settings.alarmDelay} s.`;
+      $('darkWarn').hidden = !dark;
+      drawOverlay();
+      updateActiveDuration(now);
+    } else {
+      $('nClock').textContent = hm(now);
+      $('nStatusWrap').className = 'n-status ' + cls;
+      $('nStatus').textContent = text;
+      const offs = events.filter((e) => e.type === 'off');
+      const last = offs[offs.length - 1];
+      let meta = `${offs.length} position change${offs.length === 1 ? '' : 's'} in the log`;
+      if (last) meta += ` · last at ${hm(last.t)}${last.end ? ' for ' + dur(last.end - last.t) : ''}`;
+      $('nMeta').textContent = meta;
+      $('nPause').textContent = pausedUntil ? 'Resume now' : 'Pause 10 min';
+      const unseen = events.filter((e) => (e.type === 'off' || e.type === 'camera') && e.end && !e.seen).length;
+      const m = $('nMissed');
+      m.hidden = !unseen;
+      if (unseen) m.textContent = `${unseen} alarm${unseen === 1 ? ' was' : 's were'} not silenced. Tap to see.`;
+      const warns = [];
+      if (dark) warns.push('Very dark: the camera may not see him well.');
+      if (!wakeLock) warns.push('The screen may turn off by itself. Use the caffeinate backup from the README.');
+      $('nWarn').hidden = !warns.length;
+      $('nWarn').textContent = warns.join(' ');
+    }
+    if (!alarmEl.hidden) renderAlarm(now);
+  }
+
+  function drawOverlay() {
+    if (nightMode || !stream || !vidW) return;
+    const rect = overlay.getBoundingClientRect();
+    if (!rect.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
+    if (overlay.width !== W || overlay.height !== H) { overlay.width = W; overlay.height = H; }
+    const c = overlay.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    const r = dragRoi || settings.roi;
+    c.fillStyle = 'rgba(0,0,0,0.5)';
+    c.fillRect(0, 0, W, H);
+    c.clearRect(r.x * W, r.y * H, r.w * W, r.h * H);
+    if (ref && !dragRoi && settings.showHeat && strongMap && !calibrating) {
+      c.fillStyle = 'rgba(255,70,70,0.45)';
+      const cw = W / gw, ch = H / gh;
+      const { x0, x1, y0, y1 } = roiCells();
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (strongMap[y * gw + x]) c.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+    }
+    c.setLineDash([8 * dpr, 6 * dpr]);
+    c.lineWidth = 2 * dpr;
+    c.strokeStyle = state === 'alarm' ? '#ef5d5d' : state === 'pending' ? '#e3a33b' : ref ? '#3fb67a' : '#ffd060';
+    c.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H);
+    c.setLineDash([]);
+    c.font = `${12 * dpr}px -apple-system, sans-serif`;
+    c.fillStyle = c.strokeStyle;
+    c.fillText(ref ? 'watched area' : 'watched area (drag to change)', r.x * W + 6 * dpr, r.y * H + 16 * dpr);
+  }
+
+  // ------------------------------------------------------------------
+  // Log
+  // ------------------------------------------------------------------
+  function evDetail(e) {
+    const parts = [];
+    if (e.type === 'off' && e.peak != null) parts.push(`Up to ${Math.round(e.peak)}% of the box was different`);
+    if (e.ack) parts.push(`silenced after ${dur(e.ack - e.t)}`);
+    if (e.reminders) parts.push(`reminded ${e.reminders}×`);
+    if (e.note) parts.push(e.note);
+    return parts.join(' · ');
+  }
+
+  function renderLog() {
+    const list = $('logList');
+    const offs = events.filter((e) => e.type === 'off');
+    const now = Date.now();
+    if (events.length) {
+      const total = offs.reduce((s, e) => s + ((e.end || now) - e.t), 0);
+      const longest = offs.reduce((m, e) => Math.max(m, (e.end || now) - e.t), 0);
+      const missed = offs.filter((e) => e.missed).length;
+      $('summary').innerHTML = `Since <b>${dayLabel(events[0].t)}${hm(events[0].t)}</b>: <b>${offs.length}</b> position change${offs.length === 1 ? '' : 's'}`
+        + (offs.length ? ` · <b>${dur(total)}</b> not straight in total · longest <b>${dur(longest)}</b>` : '')
+        + (missed ? ` · <span style="color:#ffd48a"><b>${missed}</b> not silenced</span>` : '');
+    } else {
+      $('summary').textContent = 'Nothing logged yet.';
+    }
+    if (!events.length) { list.innerHTML = '<li class="empty">Position changes will appear here with the time, how long they lasted and a picture.</li>'; return; }
+    const html = [];
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.type === 'info') {
+        html.push(`<li class="ev info ${e.level === 'warn' ? 'warn' : ''}"><span class="t">${dayLabel(e.t)}${hms(e.t)}</span><span>${esc(e.note)}</span></li>`);
+        continue;
+      }
+      const live = !e.end;
+      const tag = live ? '<span class="tag live">now</span>' : e.missed ? (e.seen ? '<span class="tag seen">not silenced · seen</span>' : '<span class="tag missed">not silenced</span>') : '';
+      const title = e.type === 'off' ? 'Not straight' : 'Camera stopped';
+      const time = `${dayLabel(e.t)}${hms(e.t)} → ${live ? 'now' : hms(e.end)}`;
+      html.push(`<li class="ev ${e.type} ${e.missed && !e.seen ? 'missed' : ''}">`
+        + (e.snap ? `<img src="${e.snap}" alt="">` : '')
+        + `<div><div class="t">${time}</div><div class="title">${title} · <span id="dur-${e.id}">${dur((e.end || now) - e.t)}</span>${tag}</div>`
+        + `<div class="small muted">${esc(evDetail(e))}</div></div></li>`);
+    }
+    list.innerHTML = html.join('');
+  }
+
+  function updateActiveDuration(now) {
+    for (const e of [activeEvent, cameraProblem]) {
+      if (!e) continue;
+      const el = document.getElementById('dur-' + e.id);
+      if (el) el.textContent = dur(now - e.t);
+    }
+  }
+
+  function markSeen() {
+    for (const e of events) if (e.type !== 'info' && e.end) e.seen = true;
+    saveEvents(); renderLog(); updateUI();
+  }
+
+  function exportLog() {
+    const rows = [['type', 'start', 'end', 'duration_seconds', 'max_difference_percent', 'silenced_at', 'note']];
+    const iso = (t) => (t ? new Date(t).toLocaleString() : '');
+    for (const e of events) {
+      rows.push([
+        e.type === 'off' ? 'not straight' : e.type === 'camera' ? 'camera stopped' : 'info',
+        iso(e.t), iso(e.end), e.end ? Math.round((e.end - e.t) / 1000) : '',
+        e.peak != null ? Math.round(e.peak) : '', iso(e.ack), e.note || '',
+      ]);
+    }
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const d = new Date();
+    a.download = `position-log-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // ------------------------------------------------------------------
+  // Wiring
+  // ------------------------------------------------------------------
+  function initControls() {
+    $('rngThr').value = settings.threshold;
+    $('thrVal').textContent = settings.threshold + '%';
+    $('selDelay').value = String(settings.alarmDelay);
+    $('selRemind').value = String(settings.remindAfter);
+    $('rngVol').value = settings.volume;
+    $('chkEscalate').checked = settings.escalate;
+    $('selInterval').value = String(settings.interval);
+    $('chkHeat').checked = settings.showHeat;
+
+    $('btnCamera').onclick = () => startCamera(false);
+    $('btnStraight').onclick = () => calibrate();
+    $('btnNight').onclick = enterNight;
+    $('btnPause').onclick = togglePause;
+    $('btnTest').onclick = startTest;
+    $('btnSound').onclick = () => { ensureAudio(); chime(settings.volume, false); };
+    $('btnSeen').onclick = markSeen;
+    $('btnExport').onclick = exportLog;
+    $('btnClear').onclick = () => {
+      if (!confirm('Clear the whole night log? The saved straight position is kept.')) return;
+      events = activeEvent ? [activeEvent] : [];
+      if (cameraProblem) events.push(cameraProblem);
+      saveEvents(); renderLog(); updateUI();
+    };
+
+    $('rngThr').oninput = (e) => { settings.threshold = +e.target.value; $('thrVal').textContent = settings.threshold + '%'; saveSettings(); updateUI(); };
+    $('selDelay').onchange = (e) => { settings.alarmDelay = +e.target.value; saveSettings(); updateUI(); };
+    $('selRemind').onchange = (e) => { settings.remindAfter = +e.target.value; saveSettings(); };
+    $('rngVol').oninput = (e) => { settings.volume = +e.target.value; saveSettings(); };
+    $('rngVol').onchange = () => { ensureAudio(); chime(settings.volume, false); };
+    $('chkEscalate').onchange = (e) => { settings.escalate = e.target.checked; saveSettings(); };
+    $('selInterval').onchange = (e) => { settings.interval = +e.target.value; saveSettings(); if (stream) restartLoop(); };
+    $('chkHeat').onchange = (e) => { settings.showHeat = e.target.checked; saveSettings(); drawOverlay(); };
+    $('selCamera').onchange = async (e) => {
+      settings.deviceId = e.target.value; saveSettings();
+      if (ref) { if (activeEvent) endEvent(Date.now(), 'Camera switched.', true); clearRef(); $('calibMsg').textContent = 'Camera switched. Press STRAIGHT again.'; logInfo('Camera switched', 'warn'); renderLog(); }
+      await startCamera(false);
+    };
+
+    // Alarm buttons
+    $('aSilence').onclick = silence;
+    $('aStraight').onclick = () => { silence(); calibrate('Saved a new straight position from the alarm screen'); };
+    $('aRestart').onclick = () => startCamera(true);
+    $('aHide').onclick = () => { alarmHidden = true; alarmEl.hidden = true; };
+
+    // Night mode
+    nightEl.addEventListener('click', (e) => { if (!e.target.closest('button')) showNightControls($('nControls').hidden); });
+    $('nStraight').onclick = () => calibrate('Saved a new straight position (night mode)');
+    $('nPause').onclick = () => { togglePause(); $('nPause').textContent = pausedUntil ? 'Resume now' : 'Pause 10 min'; };
+    $('nPreviewToggle').onclick = () => { settings.showPreview = !settings.showPreview; saveSettings(); applyPreviewSetting(); };
+    $('nExit').onclick = exitNight;
+    $('nMissed').onclick = () => { exitNight(); markSeen(); $('setup').querySelector('.log').scrollIntoView({ behavior: 'smooth' }); };
+
+    // Draw the watched area
+    const rel = (e) => { const r = overlay.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+    overlay.addEventListener('pointerdown', (e) => {
+      if (!stream) return;
+      overlay.setPointerCapture(e.pointerId);
+      dragStart = rel(e); dragRoi = { x: dragStart.x, y: dragStart.y, w: 0, h: 0 };
+      drawOverlay();
+    });
+    overlay.addEventListener('pointermove', (e) => {
+      if (!dragStart) return;
+      const p = rel(e);
+      dragRoi = { x: Math.min(p.x, dragStart.x), y: Math.min(p.y, dragStart.y), w: Math.abs(p.x - dragStart.x), h: Math.abs(p.y - dragStart.y) };
+      drawOverlay();
+    });
+    const endDrag = () => {
+      if (!dragStart) return;
+      if (dragRoi && dragRoi.w > 0.06 && dragRoi.h > 0.06) {
+        settings.roi = dragRoi; saveSettings();
+        if (state === 'pending') state = 'ok';
+        if (ref) $('calibMsg').textContent = 'Box changed. If he is lying straight, press STRAIGHT again so the picture matches the new box.';
+      }
+      dragStart = null; dragRoi = null;
+      drawOverlay();
+    };
+    overlay.addEventListener('pointerup', endDrag);
+    overlay.addEventListener('pointercancel', endDrag);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !alarmEl.hidden && !e.repeat) { e.preventDefault(); silence(); return; }
+      if (nightMode && (e.key === 'Escape' || e.code === 'Space')) { e.preventDefault(); showNightControls(true); }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (stream) requestWakeLock();
+        if (ref) { logInfo('Window visible again'); renderLog(); }
+      } else if (ref) {
+        logInfo('Window was hidden or minimised. Keep Position Watch in front so it works reliably.', 'warn');
+      }
+    });
+
+    window.addEventListener('resize', () => drawOverlay());
+    window.addEventListener('beforeunload', (e) => { if (ref && stream) { e.preventDefault(); e.returnValue = ''; } });
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('camError').innerHTML = 'This browser blocks the camera for files opened from your Mac.<br><b>Please open this file in Google Chrome.</b> (Right-click the file → Open With → Google Chrome)';
+    }
+  }
+
+  // Read-only status hook (used for automated testing).
+  window.PositionWatch = {
+    status: () => ({
+      state, pct: lastPct, brightness: lastBrightness, calibrated: !!ref, nightMode, paused: !!pausedUntil,
+      cameraProblem: !!cameraProblem, silenced: !!silencedAt, alarmVisible: !alarmEl.hidden, soundOn: !!soundTimer,
+      wakeLock: !!wakeLock, grid: [gw, gh],
+      events: events.map((e) => Object.assign({}, e, { snap: !!e.snap })),
+    }),
+  };
+
+  initControls();
+  renderLog();
+  updateUI();
+})();
+</script>
+</body>
+</html>
